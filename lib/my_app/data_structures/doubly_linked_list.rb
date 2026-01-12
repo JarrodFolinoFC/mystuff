@@ -2,17 +2,33 @@
 
 module MyApp
   # Doubly linked list data structure
+  #
+  # A linked list where each node has references to both the next and previous nodes.
+  # Supports O(1) prepend, append, and bidirectional traversal. Delete is O(n).
   class DoublyLinkedList
+    # Node structure with value and references to next and previous nodes
     Node = Struct.new(:value, :next_node, :prev_node)
 
-    attr_reader :head, :tail, :size
+    # @return [Node, nil] the first node in the list
+    attr_reader :head
 
+    # @return [Node, nil] the last node in the list
+    attr_reader :tail
+
+    # @return [Integer] the number of nodes in the list
+    attr_reader :size
+
+    # Creates a new empty doubly linked list
     def initialize
       @head = nil
       @tail = nil
       @size = 0
     end
 
+    # Adds a value to the end of the list
+    #
+    # @param value [Object] the value to append
+    # @return [Object] the appended value
     def append(value)
       node = Node.new(value)
       if @head.nil?
@@ -26,6 +42,10 @@ module MyApp
       value
     end
 
+    # Adds a value to the beginning of the list
+    #
+    # @param value [Object] the value to prepend
+    # @return [Object] the prepended value
     # rubocop:disable Metrics/MethodLength
     def prepend(value)
       node = Node.new(value)
@@ -42,6 +62,10 @@ module MyApp
     end
     # rubocop:enable Metrics/MethodLength
 
+    # Deletes the first occurrence of a value from the list
+    #
+    # @param value [Object] the value to delete
+    # @return [Object, nil] the deleted value, or nil if not found
     # rubocop:disable Metrics/MethodLength
     def delete(value)
       return nil if @head.nil?
@@ -72,6 +96,10 @@ module MyApp
     end
     # rubocop:enable Metrics/MethodLength
 
+    # Searches for a value in the list
+    #
+    # @param value [Object] the value to find
+    # @return [Object, nil] the found value, or nil if not found
     def find(value)
       current = @head
       while current
@@ -82,8 +110,14 @@ module MyApp
       nil
     end
 
+    # Checks if the list is empty
+    #
+    # @return [Boolean] true if the list is empty, false otherwise
     def empty? = @head.nil?
 
+    # Converts the list to an array (forward direction)
+    #
+    # @return [Array] an array containing all values from head to tail
     def to_a
       result = []
       current = @head
@@ -94,6 +128,9 @@ module MyApp
       result
     end
 
+    # Converts the list to an array in reverse order
+    #
+    # @return [Array] an array containing all values from tail to head
     def to_a_reverse
       result = []
       current = @tail
