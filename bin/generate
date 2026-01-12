@@ -1,0 +1,132 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+
+# Generator class for creating Ruby class and spec files with customizable properties and methods
+class Generator
+  # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity
+  def initialize(input, attributes = [])
+    @input = input
+    @path_parts = input.split("/")
+    raw_name = @path_parts.last
+    @file_name = to_snake_case(raw_name)
+    @class_name = to_camel_case(@file_name)
+    @subdirectory = @path_parts[0...-1].join("/")
+    parsed_attributes = attributes.map(&:strip).map do |attr|
+      if attr.start_with?("-")
+        { name: attr[1..], type: :method }
+      else
+        { name: attr, type: :property }
+      end
+    end
+    @properties = parsed_attributes.select { |a| a[:type] == :property }.map { |a| a[:name] }
+    @methods = parsed_attributes.select { |a| a[:type] == :method }.map { |a| a[:name] }
+  end
+  # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength, Metrics/PerceivedComplexity
+
+  def generate
+    create_directories
+    create_class_file
+    create_spec_file
+    puts "✓ Generated #{@class_name}"
+    puts "  - #{lib_path}"
+    puts "  - #{spec_path}"
+  end
+
+  private
+
+  def create_directories
+    FileUtils.mkdir_p(File.dirname(lib_path)) unless @subdirectory.empty?
+    FileUtils.mkdir_p(File.dirname(spec_path)) unless @subdirectory.empty?
+  end
+
+  def lib_path
+    @subdirectory.empty? ? "lib/#{@file_name}.rb" : "lib/#{@subdirectory}/#{@file_name}.rb"
+  end
+
+  def spec_path
+    @subdirectory.empty? ? "spec/#{@file_name}_spec.rb" : "spec/#{@subdirectory}/#{@file_name}_spec.rb"
+  end
+
+  def create_class_file
+    File.write(lib_path, class_template)
+  end
+
+  def create_spec_file
+    File.write(spec_path, spec_template)
+  end
+
+  # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength
+  def class_template
+    attr_accessors = @properties.empty? ? "" : "  attr_accessor #{@properties.map { |a| ":#{a}" }.join(", ")}\n\n"
+    init_params = @properties.map { |a| "#{a}: nil" }.join(", ")
+    init_body = @properties.map { |a| "    @#{a} = #{a}" }.join("\n")
+    equality_checks = @properties.map { |a| "@#{a} == other.#{a}" }.join(" && ")
+    method_stubs = @methods.empty? ? "" : "\n#{@methods.map { |m| "  def #{m}; end" }.join("\n")}\n"
+
+    <<~RUBY
+      # frozen_string_literal: true
+
+      class #{@class_name}
+      #{attr_accessors}  def initialize(#{init_params})
+      #{init_body}
+        end
+
+        def ==(other)
+          return false unless other.is_a?(#{@class_name})
+
+          #{equality_checks}
+        end
+      #{method_stubs}end
+    RUBY
+  end
+  # rubocop:enable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength
+
+  # rubocop:disable Metrics/MethodLength
+  def spec_template
+    method_tests = if @methods.empty?
+                     ""
+                   else
+                     method_test_blocks = @methods.map do |m|
+                       "  describe '##{m}' do\n    before do\n      @result = subject.#{m}\n    end\n\n    " \
+                         "it 'returns nil' do\n      expect(@result).to be_nil\n    end\n  end"
+                     end
+                     "\n#{method_test_blocks.join("\n\n")}"
+                   end
+
+    <<~RUBY
+      # frozen_string_literal: true
+
+      require 'spec_helper'
+      require_relative '#{spec_require_path}'
+
+      RSpec.describe #{@class_name} do
+        subject(:#{to_snake_case(@class_name)}) { described_class.new }
+      #{method_tests}
+      end
+    RUBY
+  end
+  # rubocop:enable Metrics/MethodLength
+
+  def spec_require_path
+    depth = @subdirectory.empty? ? 1 : @subdirectory.split("/").length + 1
+    prefix = "../" * depth
+    @subdirectory.empty? ? "#{prefix}lib/#{@file_name}" : "#{prefix}lib/#{@subdirectory}/#{@file_name}"
+  end
+
+  def to_snake_case(str)
+    str.gsub(/([A-Z]+)([A-Z][a-z])/, '\1_\2')
+       .gsub(/([a-z\d])([A-Z])/, '\1_\2')
+       .downcase
+  end
+
+  def to_camel_case(str)
+    str.split("_").map(&:capitalize).join
+  end
+end
+
+class_name = ARGV[0]
+attributes = ARGV[1] ? ARGV[1].split(",") : []
+
+Generator.new(class_name, attributes).generate
